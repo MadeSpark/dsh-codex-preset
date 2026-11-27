@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex 预设",
+    "description": "把 Codex 的 PTC 预设接进 DSH，并修好限定作用域的 WorkBuddy 提示词兼容性。"
+  }
+}

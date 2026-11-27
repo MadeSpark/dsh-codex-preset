@@ -1,0 +1,12 @@
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# 本地提示词分析产物（研究用；即使留在磁盘上也不会进仓库）
+assembled-*.txt
+codex-base-source.txt
+failed-*.txt
+failed-session.jsonl
+probe-results.json
+verification.json
