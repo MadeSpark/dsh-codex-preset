@@ -40,13 +40,13 @@ You are Codex, a coding agent. You and the user share the same workspace and col
 宿主层的 waterfall 监听器能收到所有后代作用域的装配事件（和 `dsh-context` 用宿主层 `agent/pre-step` 监听器改写每 Agent 消息是同一手法），所以改在这里一定命中。
 
 
-指南路径写成**相对工作区根目录**的形式，换台机器不用改预设：
+指南路径是**本机绝对路径**（自用预设，刻意写死）：
 
 ```
-子智能体分派指南/DSH子智能体分派指南.md
+D:\DevelopmentFolder\默认工作区\子智能体分派指南\DSH子智能体分派指南.md
 ```
 
-把这份指南放在你自己的工作区根目录下即可；读不到就不得分派。
+改动指南位置时，同步改 `cordis.patch.yml` 里的两处（persona prefix 与 `<subagent_dispatch>` 段）。读不到就不得分派。
 
 ## 2026-10-27 复测：上游规则变化，修复已扩大
 

@@ -19,8 +19,8 @@
                 You are Codex, a coding agent. You and the user share the same workspace and collaborate to achieve the user's goals.
 
                 When the user requests subagents or you decide delegation is needed, first read the current guide at:
-                子智能体分派指南/DSH子智能体分派指南.md
-                The path is relative to the workspace root. Read it again before each delegation round. Follow its model, role, and write-scope rules. Do not delegate if the guide cannot be read. This prompt references the file; its contents are not embedded.
+                D:\DevelopmentFolder\默认工作区\子智能体分派指南\DSH子智能体分派指南.md
+                Read it again before each delegation round. Follow its model, role, and write-scope rules. Do not delegate if the guide cannot be read. This prompt references the file; its contents are not embedded.
               suffix: |
                 Configured model: {{model}}. Codex describes this workflow, not the model vendor. If asked about the model, report the configured model without inventing a vendor or version. Follow the user's language; default to Simplified Chinese.
           - id: agent-instructions
@@ -214,7 +214,7 @@
             **CRITICAL — read the dispatch guide before you delegate.**
             When the USER asks for subagents, parallel workers, or role-splitting, OR when you judge that the task should be split across subagents, you MUST first read this file:
 
-            子智能体分派指南/DSH子智能体分派指南.md   (relative to the workspace root)
+            D:\DevelopmentFolder\默认工作区\子智能体分派指南\DSH子智能体分派指南.md
 
             - Read it FIRST. Then allocate roles, models, and write scopes exactly as it prescribes. Do not pick a model from memory or from habit.
             - The guide is updated over time. Re-read it every time you need to delegate, and never reuse conclusions from an earlier read.
