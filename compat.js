@@ -1,4 +1,4 @@
-// Scoped prompt trimming for the WorkBuddy and Codex PTC presets.
+// Scoped prompt trimming for the Codex PTC preset.
 //
 // Measured 2026-10-27 on deepseek-v4.1-flash through the reverse-proxy hub:
 // exactly one prompt section trips the upstream channel verifier (code 11128) —
@@ -20,8 +20,8 @@
 // This module therefore mounts once at HOST level, listens to the
 // `system-prompt/assemble` waterfall (dispatch reaches every descendant scope),
 // and removes the offending section from the finished assembly — but only when
-// the assembly belongs to one of these two presets, recognised by their own
-// persona prefix. Other presets are untouched.
+// the assembly belongs to the Codex PTC preset, recognised by its persona
+// prefix. Other presets are untouched.
 export const name = 'wb-prompt-compat';
 
 export const inject = ['systemPrompt'];
@@ -29,10 +29,9 @@ export const inject = ['systemPrompt'];
 /** Section registered per Agent by the host `file-reference-local` plugin. */
 const DROPPED = new Set(['context:file-reference']);
 
-/** Persona prefixes that identify the two presets this module repairs. */
+/** Persona prefix that identifies the preset this module repairs. */
 const MARKERS = [
   'You are Codex, a coding agent.',
-  'This conversation is powered by',
 ];
 
 /**

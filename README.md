@@ -1,6 +1,69 @@
-# Codex PTC 与 WorkBuddy 反代兼容修复
+# Codex PTC 预设（含反代提示词兼容修复）
 
-已安装本地 bundle `@local/dsh-codex-preset`。新增 **Codex PTC** 预设，并为现有 **WorkBuddy** 预设加入同一项定向修复。PTC、技能、子智能体、计划模式和工具配置保持原有能力；只增加一个作用于这两个预设的提示词插件。
+已安装本地 bundle `@local/dsh-codex-preset`。它声明 **Codex PTC** 预设，并带一个只作用于该预设的提示词兼容插件。PTC、技能、子智能体、计划模式和工具配置保持原有能力。**WorkBuddy 预设及其提示词已于 2026-12-15 删除**，本包现在只包含 Codex PTC。
+
+## 2026-12-15：对齐 0.3.0-rc.2，修复「加载失败」并删除 WorkBuddy 预设
+
+**现象**：DSH 升到 0.3.0-rc.2 后，预设选择器里 `WorkBuddy` 与 `Codex PTC` 两张卡片都显示「加载失败」。
+
+**根因**：`agentPresets/list` 返回的 `broken` 字段直接给出原因：
+
+```
+tool-executor-ptc (@deepseek-ai/dsh-tool-executor-ptc): never started
+tool-office (@deepseek-ai/dsh-tool-office): never started
+```
+
+0.3.0-rc.2 的插件面变了，而 bundle 的 roster 还是 0.2.2-rc.3 的：
+
+| 变化 | 旧（0.2.2-rc.3） | 新（0.3.0-rc.2） |
+| --- | --- | --- |
+| PTC 工具注册表 | `tool-executor-ptc` (`dsh-tool-executor-ptc`) | `tool-registry-ptc` (`dsh-tool-registry-ptc`) |
+| 文档工具 | `tool-office` (`dsh-tool-office`) | `tool-document` (`dsh-tool-document`) |
+| 文件工具 | `tool-fs.config.applyPatch: false` | 无 config |
+| 技能目录 | 无 | `skill-filesystem.config.customSkillDirs`（指向 `dsh-agent-preset/skills`） |
+| 插件管理器 | `disabled: true` | `disabled: !!js "!ctx.get('profileContext')"` |
+
+**本轮改动**：
+
+- `cordis.patch.yml` 按 0.3.0-rc.2 内置 `ptc` 预设重新生成，只替换 persona；roster 33 行逐项与内置一致（唯一差异是 persona，由 `_tmp/diff-rc302.mjs` 校验）。
+- 删除 `preset-workbuddy` 行及其 persona 提示词；`compat.js` 的 `MARKERS` 只保留 Codex 前缀；README/package.json 同步去掉 WorkBuddy 描述。
+- 通过 `plugin_manager set_bundle`（`@local/dsh-codex-preset`，enabled=true）让 Host 热重载，返回 `application: "applied"`。
+
+**热重载后实测**（`http://127.0.0.1:1360`）：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `agentPresets/list` | 无 `broken`；`codex-ptc` 存在；`workbuddy` 已消失 |
+| `session/create { agentPreset: "codex-ptc" }` | `{"agentPreset":"codex-ptc"}` |
+| `session/prompt` 发 `ping` | 约 3 秒后事件里出现 `pong` |
+| 该会话事件 | 含 `You are Codex, a coding agent.`（persona 生效） |
+
+验证会话 `session-42310cea-4081-44a7-9ec9-f6414b8e9d00` 的目录与 projcache 已删除（0.3.0-rc.2 里 `dsh-true-delete` 与 0.3 不兼容，路由 404，故直接清文件）。
+
+## 2026-12-15：对齐 0.2.2-rc.3，Codex 模式在新版可用
+
+**现象**：用户报告 Codex 模式在新版（DSH 0.2.2-rc.3）用不了。2026-12-14 23:56:13–23:56:24 之间连续出现 12 个 `agentPreset: "codex-ptc"` 的会话，每个只有 1 条 `session` 头记录（`session-4d6fd807`、`b4e77748`、`b3d6bff6`、`091bfdac`、`2b7ba8ff`、`61a541e1`、`667499c9`、`a0450133`、`c4278abf`、`c616301c`、`c63e14bb`、`f047a534`），没有任何 turn —— 新建后输入框发不出去。
+
+**根因**：不是预设内容坏了，是运行中的宿主实例里还留着旧版 bundle 定义。23:26 的提交把 `preset-workbuddy` 从「裸覆盖行」改成 `insert`（因为 `@local/dsh-workbuddy-preset` 已退役），23:35 profile 的 `dependencies` / `dsh.profile.bundles` 移除了 `@local/dsh-workbuddy-preset`。这两步对运行中的实例没有生效：内存里的 `preset-workbuddy` 仍是一条没有基行的覆盖行，preset 注册表随之报错，新建的 codex-ptc 会话就停在空壳状态。23:58 重启 DSH 后新的 `insert` 定义才被加载。
+
+**重启后实测（Web GUI，无头 Chrome + 注入浏览器会话 cookie）**：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `agentPresets/list` | 11 个预设，均无 `broken` |
+| 新会话界面选 `Codex PTC` → 发 `ping` | 4 秒回复 `pong`，会话标题 `Ping`，`agentPreset: "codex-ptc"` |
+| 该会话系统提示词 | 含 `You are Codex, a coding agent.`（persona 生效），94.4K tok |
+| 「切换模式」mod：Codex PTC → 标准模式 | HTTP 200 `{"preset":"standard","previous":"codex-ptc","changed":true,"cacheCleared":true}` |
+| 「切换模式」mod：标准模式 → Codex PTC | HTTP 200 `{"preset":"codex-ptc","previous":"standard","changed":true,"cacheCleared":true}` |
+
+**本轮改动**（工作区未提交）：
+
+- `cordis.patch.yml` 的两个预设 roster 对齐 rc.3 内置 ptc 预设，只保留 persona 差异：
+  - `present` 与 `tool-plugin-manager` 之间新增 `tool-office`（`@deepseek-ai/dsh-tool-office`）；
+  - `tool-subagent-control` 增加 `config: { interrupt: false }`。
+- 对比脚本 `_tmp/diff-roster.mjs` / `_tmp/diff-workbuddy.mjs`：本地 33 行 vs rc.3 内置 33 行，逐项一致，唯一差异是 persona。
+
+生效方式不变：bundle 走 `link:`，**重启 DSH** 后新定义才会进内存；旧会话保留启动时的预设版本，请在新会话里验证。
 
 ## 本次确认的问题
 
@@ -24,8 +87,8 @@ You are Codex, a coding agent. You and the user share the same workspace and col
 
 ## 实现
 
-- `cordis.patch.yml` 用 `insert` **创建两个预设**：`preset-codex-ptc` 与 `preset-workbuddy`。两者 roster 同构（23 行，逐项一致），只有 persona 不同，内容一并维护在本目录。
-- `compat.js` **挂在宿主层**，监听 `system-prompt/assemble` waterfall，在两个预设的最终装配结果里删掉 `context:file-reference` 这一个 section，其他预设不做任何改动（用它们自己的人格前缀识别归属）。不改消息历史、不改 LLM 请求序列化、不禁用任何插件；工具 schema、PTC SDK、团队策略、工具提示全部保留。详见下面「2026-10-27 23:2x 定位」。
+- `cordis.patch.yml` 用 `insert` **创建 Codex PTC 预设**：`preset-codex-ptc`（roster 与 0.3.0-rc.2 内置 `ptc` 一致，只有 persona 不同）。`preset-workbuddy` 及其提示词已于 2026-12-15 删除。
+- `compat.js` **挂在宿主层**，监听 `system-prompt/assemble` waterfall，在该预设的最终装配结果里删掉 `context:file-reference` 这一个 section，其他预设不做任何改动（用 Codex 的人格前缀识别归属）。不改消息历史、不改 LLM 请求序列化、不禁用任何插件；工具 schema、PTC SDK、团队策略、工具提示全部保留。详见下面「2026-10-27 23:2x 定位」。
 - 不再使用 `persona.complete: true`，保留动态生成的 PTC SDK 和 `run_code` 说明；不改变权限判断、文件策略、模型路由或密钥。
 - Codex PTC 的人格包含分派指南路径；用户要求分派或智能体自行判断需要分派时，必须先读最新文件，无法读取则不得分派。未内嵌指南正文。
 - Codex 是工作流风格名称；suffix 要求查询模型时报告实际配置的模型，不能把所选 DeepSeek 模型声称为 OpenAI 模型。

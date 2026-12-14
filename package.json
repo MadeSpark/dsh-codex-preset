@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "把 Codex 的 PTC 预设接进 DSH，并修好限定作用域的 WorkBuddy 提示词兼容性。",
+  "description": "把 Codex 的 PTC 预设接进 DSH，并修好限定作用域的提示词兼容性。",
   "license": "MIT",
   "author": "MadeSpark",
   "repository": {
