@@ -24,7 +24,7 @@ You are Codex, a coding agent. You and the user share the same workspace and col
 
 ## 实现
 
-- `cordis.patch.yml` 插入 `preset-codex-ptc`，并完整覆盖 `preset-workbuddy` 的声明（两者内容一并维护在本目录）。
+- `cordis.patch.yml` 用 `insert` **创建两个预设**：`preset-codex-ptc` 与 `preset-workbuddy`。两者 roster 同构（23 行，逐项一致），只有 persona 不同，内容一并维护在本目录。
 - `compat.js` **挂在宿主层**，监听 `system-prompt/assemble` waterfall，在两个预设的最终装配结果里删掉 `context:file-reference` 这一个 section，其他预设不做任何改动（用它们自己的人格前缀识别归属）。不改消息历史、不改 LLM 请求序列化、不禁用任何插件；工具 schema、PTC SDK、团队策略、工具提示全部保留。详见下面「2026-10-27 23:2x 定位」。
 - 不再使用 `persona.complete: true`，保留动态生成的 PTC SDK 和 `run_code` 说明；不改变权限判断、文件策略、模型路由或密钥。
 - Codex PTC 的人格包含分派指南路径；用户要求分派或智能体自行判断需要分派时，必须先读最新文件，无法读取则不得分派。未内嵌指南正文。
@@ -47,6 +47,21 @@ D:\DevelopmentFolder\默认工作区\子智能体分派指南\DSH子智能体分
 ```
 
 改动指南位置时，同步改 `cordis.patch.yml` 里的两处（persona prefix 与 `<subagent_dispatch>` 段）。读不到就不得分派。
+
+## 2026-12-13 任务进度：Codex PTC 必须维护 todo 列表
+
+会话 `session-b9688c32…`（Codex PTC）里用户要求「显示 dsh 的任务进度」，模型把这句话当成停下来的信号，回了一句就结束回合，todo 面板从没更新。根因不在工具：`tool-todo` 一直挂在这个预设里，缺的是提示词里的一条硬性要求。
+
+现在 `preset-codex-ptc` 的 persona prefix 里多了一段进度纪律，要点：
+
+- 需要多于一次工具调用的任务，回合开头先写一次 `todo_write`，把具体步骤列出来；
+- 回合结束前保持列表真实：正在做的项是 `in_progress`，做完立即改 `completed`，范围变了就整表重写；
+- 「显示任务进度 / 让我看到进度」是在要这份列表，不是暂停、收工或请求确认的信号 —— 一边执行一边更新；
+- 只有不需要任何工具调用的单步回答才可以不建列表。
+
+参照的是内置「创造模式」（`preset-cordis`）的写法：一句身份 + 一条明确的工作纪律，短、可执行、不和 PTC SDK 抢篇幅。WorkBuddy 预设没有改动。
+
+生效方式：bundle 通过 `link:` 指向本目录，重启 DSH 后新的 persona 才会被读进系统提示词；旧会话持有启动时的预设版本，请在**新会话**里验证。验证时随便下一个多步任务，看头部进度面板是否在第一步工具调用前就出现条目。
 
 ## 2026-10-27 复测：上游规则变化，修复已扩大
 
@@ -96,7 +111,15 @@ D:\DevelopmentFolder\默认工作区\子智能体分派指南\DSH子智能体分
 
 这是一项配置与 Host 插件变更，不涉及 Web 资源构建。实际下拉框渲染未通过浏览器自动化验证；图标和中英文元数据已检查本地资源。
 
-本包完整覆盖了 WorkBuddy 声明。因此今后调整两个预设的人格时，以本目录的 `cordis.patch.yml` 为准；仅编辑旧 bundle 中的 WorkBuddy 声明会被本包后层覆盖。修改后通过 `plugin_manager install_bundle` 重新安装该本地目录；若返回 restart-required，按返回提示重启。
+本包**创建**两个预设，不再依赖别的 bundle 先建行。因此调整任一人格都以本目录的 `cordis.patch.yml` 为准；修改后通过 `plugin_manager install_bundle` 重新安装该本地目录；若返回 restart-required，按返回提示重启。
 
-- **耦合提醒：** WorkBuddy 的兼容插件行来自本包（插件名 `@local/dsh-codex-preset`）。卸载本 bundle 会同时移除 WorkBuddy 的修复，WorkBuddy 会立刻退回触发 11128 的旧提示词。只想保留 WorkBuddy 时，需要先把 `compat.js` 复制进 WorkBuddy 自己的 bundle 再卸载本包。
-- 回滚时通过插件管理器卸载 `@local/dsh-codex-preset`：Codex PTC 消失，WorkBuddy 恢复旧 bundle 的定义（包括此次修复前的开发说明）。原始 WorkBuddy bundle 的全局 `includeHarnessIdentity: false` 是上一轮已有设置，本包没有新增或扩大该全局修改。
+### 2026-12-13：`@local/dsh-workbuddy-preset` 退役
+
+原先 `preset-workbuddy` 的行由 workbuddy bundle 用 `insert` 创建，本包只写一条同 id 的**覆盖行**。patch 方言里没有 insert 的条目只改写已存在的行，**匹配不到行会被警告并跳过**，所以那个 bundle 一旦移除，WorkBuddy 预设会直接消失，只装本包的人则根本拿不到它。
+
+现在两行都是 `insert`，本包自足。workbuddy bundle 已从 profile 的 `dependencies` 与 `dsh.profile.bundles` 移除，仓库本身留在工作区作归档。
+
+同时迁走了它唯一的全局副作用：`system-prompt` 的 `includeHarnessIdentity: false` 已写进 profile 的 `cordis.patch.yml`（`dsh-purge-community` 也声明了同样的值，两处一致）。全局开关不再由任何预设 bundle 携带。
+
+- **卸载语义：** 卸载本 bundle，Codex PTC 与 WorkBuddy **两个预设一起消失**，`prompt-compat` 监听器一并移除。不再存在"卸一个、另一个悄悄退化"的情况。
+- 回滚：把 workbuddy bundle 加回 profile 的 `dsh.profile.bundles` 即可恢复它自己的声明（与现在这份内容等价）。
