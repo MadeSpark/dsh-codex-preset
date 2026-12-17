@@ -2,6 +2,12 @@
 
 已安装本地 bundle `@local/dsh-codex-preset`。它声明 **Codex PTC** 预设，并带一个只作用于该预设的提示词兼容插件。PTC、技能、子智能体、计划模式和工具配置保持原有能力。**WorkBuddy 预设及其提示词已于 2026-12-15 删除**，本包现在只包含 Codex PTC。
 
+## 2026-12-16：Mac 序列号 Q2QFJWDJFR 的 MCP 文件范围硬要求
+
+`preset-codex-ptc` 的 persona prefix 新增一项硬要求：通过 MCP 操作序列号为 `Q2QFJWDJFR` 的 Mac 时，所有操作产物（包括日志、缓存和临时文件）必须存放在 `/Volumes/固态盘/MadeSpark/默认工作区`（即 `固态盘\MadeSpark\默认工作区`）内；若要读取、列出、修改、移动或删除该目录之外的任何文件，必须先说明具体路径和目的并取得用户明确同意。
+
+bundle 通过目录 junction 安装，本次修改源包后由 Host 热重载；已启动的会话保留启动时的系统提示快照，新建的 Codex PTC 会话读取新规则。
+
 ## 2026-12-15：对齐 0.3.0-rc.2，修复「加载失败」并删除 WorkBuddy 预设
 
 **现象**：DSH 升到 0.3.0-rc.2 后，预设选择器里 `WorkBuddy` 与 `Codex PTC` 两张卡片都显示「加载失败」。
