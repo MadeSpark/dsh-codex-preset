@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "把 Codex 的 PTC 预设接进 DSH，并修好限定作用域的提示词兼容性。",
+  "description": "把 Codex 的 PTC 预设接进 DSH，自动跟随当前 DSH 的官方 ptc 预设，并修好限定作用域的提示词兼容性。",
   "license": "MIT",
   "author": "MadeSpark",
   "repository": {
@@ -20,6 +20,7 @@
   "files": [
     "compat.js",
     "cordis.patch.yml",
+    "persona/*.md",
     "locale/*.json",
     "icon.svg",
     "README.md",
@@ -30,5 +31,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "dependencies": {
+    "js-yaml": "^4.3.3"
   }
 }

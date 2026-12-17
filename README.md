@@ -1,10 +1,41 @@
 # Codex PTC 预设（含反代提示词兼容修复）
 
-已安装本地 bundle `@local/dsh-codex-preset`。它声明 **Codex PTC** 预设，并带一个只作用于该预设的提示词兼容插件。PTC、技能、子智能体、计划模式和工具配置保持原有能力。**WorkBuddy 预设及其提示词已于 2026-12-15 删除**，本包现在只包含 Codex PTC。
+已安装本地 bundle `@local/dsh-codex-preset`。它不再内嵌一份写死的 PTC 插件清单，而是在 Host 启动/重载时读取**当前 DSH 运行时**内置的 `ptc` 预设，只替换 persona 后注册 **Codex PTC**。PTC、技能、子智能体、计划模式和工具配置自动跟随当前 DSH 版本。**WorkBuddy 预设及其提示词已于 2026-12-15 删除**，本包现在只包含 Codex PTC。
+
+## 2026-12-17：改为运行时派生，DSH 更新不再需要重新生成预设
+
+**现象**：用户反馈 DSH 更新后 Codex PTC 卡片仍显示「加载失败」，且 `session-9836e629-5152-4cf0-887c-86d54532ede2` 仍无法使用。实际运行中的宿主是 `0.2.2-rc.3`，而 `cordis.patch.yml` 已在上一次修复时改成了 `0.3.0-rc.2` 的插件清单。注册表报：
+
+```
+tool-registry-ptc (@deepseek-ai/dsh-tool-registry-ptc): never started
+tool-document (@deepseek-ai/dsh-tool-document): never started
+```
+
+**根因**：旧方案把官方 `ptc` 预设的整份插件列表复制进 `cordis.patch.yml`。官方预设随 DSH 包一起发布和升级，这份自定义副本不会。DSH 每次重命名或增删依赖包、改变预设配置，副本就会过时。**这是复制整份官方清单的结构性问题，不是某一次修复没做干净。** 其它官方预设在升级后仍可用，是因为它们和 DSH 一起发布；其它自定义插件通常只插入自己的少量行，不复制完整官方列表，所以没有这种同步压力。
+
+**修复**：
+
+- `cordis.patch.yml` 只保留宿主级 `prompt-compat` 插件，不再声明 `preset-codex-ptc`。
+- `compat.js` 通过公开 API `agentPresets.readDocument('ptc')` 读取当前运行时官方预设，用 `js-yaml` 的 `JSON_SCHEMA + !!js` 方言解析，再调用 `agentPresets.register()` 注册 `codex-ptc`。
+- 只替换 `@deepseek-ai/dsh-persona` 的 `prefix`/`suffix`；其余每一行（工具注册表、文档工具、文件工具、技能目录、插件管理器等）原样沿用当前 DSH 的官方 `ptc`。
+- 提示词移到 `persona/prefix.md`、`persona/suffix.md`；以后改人格只改这两个文件。
+- 当前版 `0.2.2-rc.3` 上派生的 `codex-ptc` 自动使用 `tool-executor-ptc` / `tool-office`；切换到 `0.3.0-rc.3` 后会使用 `tool-registry-ptc` / `tool-document`，无需改本包。
+
+**实测（当前运行宿主 `0.2.2-rc.3`，`http://127.0.0.1:7170`）**：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `plugin_manager set_bundle` 重载 bundle | `application: "applied"` |
+| `agentPresets/list` | `codex-ptc` 存在且无 `broken` |
+| `agentPresets/read { agentPreset: "codex-ptc" }` | 含 `tool-executor-ptc`、`tool-office`，说明来自当前 `0.2.2` 官方 `ptc` |
+| `session/follow { activate: true }` 目标会话 | 返回 snapshot，`agentPreset: "codex-ptc"` |
+| `session/state` 目标会话 | `active: true, running: false, queue: []`，已成功恢复 |
+
+旧的 `session-9836…` 数据本身未变；它之前用不了只是恢复时预设激活失败。此次没有向该会话发送任何消息。
 
 ## 2026-12-16：Mac 序列号 Q2QFJWDJFR 的 MCP 文件范围硬要求
 
-`preset-codex-ptc` 的 persona prefix 新增一项硬要求：通过 MCP 操作序列号为 `Q2QFJWDJFR` 的 Mac 时，所有操作产物（包括日志、缓存和临时文件）必须存放在 `/Volumes/固态盘/MadeSpark/默认工作区`（即 `固态盘\MadeSpark\默认工作区`）内；若要读取、列出、修改、移动或删除该目录之外的任何文件，必须先说明具体路径和目的并取得用户明确同意。
+**Codex PTC**（`agentPreset: "codex-ptc"`）的 persona prefix 新增一项硬要求：通过 MCP 操作序列号为 `Q2QFJWDJFR` 的 Mac 时，所有操作产物（包括日志、缓存和临时文件）必须存放在 `/Volumes/固态盘/MadeSpark/默认工作区`（即 `固态盘\MadeSpark\默认工作区`）内；若要读取、列出、修改、移动或删除该目录之外的任何文件，必须先说明具体路径和目的并取得用户明确同意。
 
 bundle 通过目录 junction 安装，本次修改源包后由 Host 热重载；已启动的会话保留启动时的系统提示快照，新建的 Codex PTC 会话读取新规则。
 
@@ -93,8 +124,9 @@ You are Codex, a coding agent. You and the user share the same workspace and col
 
 ## 实现
 
-- `cordis.patch.yml` 用 `insert` **创建 Codex PTC 预设**：`preset-codex-ptc`（roster 与 0.3.0-rc.2 内置 `ptc` 一致，只有 persona 不同）。`preset-workbuddy` 及其提示词已于 2026-12-15 删除。
-- `compat.js` **挂在宿主层**，监听 `system-prompt/assemble` waterfall，在该预设的最终装配结果里删掉 `context:file-reference` 这一个 section，其他预设不做任何改动（用 Codex 的人格前缀识别归属）。不改消息历史、不改 LLM 请求序列化、不禁用任何插件；工具 schema、PTC SDK、团队策略、工具提示全部保留。详见下面「2026-10-27 23:2x 定位」。
+- `cordis.patch.yml` 只插入宿主级 `prompt-compat` 行；**Codex PTC 预设由 `compat.js` 在运行时读取当前 DSH 内置的 `ptc` 派生并注册**，因此不再保存一份会过期的 PTC 插件清单。`preset-workbuddy` 及其提示词已于 2026-12-15 删除。
+- `compat.js` **挂在宿主层**，同时负责提示词兼容：监听 `system-prompt/assemble` waterfall，在该预设的最终装配结果里删掉 `context:file-reference` 这一个 section，其他预设不做任何改动（用 Codex 的人格前缀识别归属）。不改消息历史、不改 LLM 请求序列化、不禁用任何插件；工具 schema、PTC SDK、团队策略、工具提示全部保留。详见下面「2026-10-27 23:2x 定位」。
+- Codex persona 的 `prefix` 与 `suffix` 分别保存在 `persona/prefix.md`、`persona/suffix.md`。修改人格只改这两个文件，不要再把整份 PTC 插件列表复制回 `cordis.patch.yml`。
 - 不再使用 `persona.complete: true`，保留动态生成的 PTC SDK 和 `run_code` 说明；不改变权限判断、文件策略、模型路由或密钥。
 - Codex PTC 的人格包含分派指南路径；用户要求分派或智能体自行判断需要分派时，必须先读最新文件，无法读取则不得分派。未内嵌指南正文。
 - Codex 是工作流风格名称；suffix 要求查询模型时报告实际配置的模型，不能把所选 DeepSeek 模型声称为 OpenAI 模型。
@@ -167,20 +199,20 @@ D:\DevelopmentFolder\默认工作区\子智能体分派指南\DSH子智能体分
 
 | 项 | 结果 |
 | --- | --- |
-| bundle 安装 | `application: restart-required`（`restartReason: unmanaged-plugin`）——宿主层监听器要重启后才挂上 |
-| 真实提示词删段后上游 | 200，3/3 稳定（69,470 字符） |
-| 预设激活（重启前） | 预览作用域下两预设均可 `acquireScope()`，无「加载失败」 |
-
-剩下这一步只能由重启后的真实会话完成：本次没有在浏览器界面里跑真实多轮对话，也没有验证桌面下拉框渲染。真实会话通过后，删段逻辑才算端到端成立。
+| bundle 重载 | `plugin_manager set_bundle` 返回 `application: "applied"` |
+| 预设注册 | `agentPresets/list` 中 `codex-ptc` 存在且无 `broken` |
+| 派生内容 | `agentPresets/read` 中的工具行与当前 DSH 官方 `ptc` 一致，persona 为 Codex |
+| 目标会话恢复 | `session/follow` 返回 snapshot；`session/state` 为 `active: true, running: false` |
+| 真实提示词删段后上游 | 只删 `context:file-reference` 后 HTTP 200，3/3 稳定（详见下方 2026-10-27 的对照） |
 
 
 ## 使用与维护
 
-**重启 DSH** 后新建会话，预设选择 **Codex PTC**（或者继续选已修复的 **WorkBuddy**），模型继续使用 WorkBuddy 供应商下的 `deepseek-v4.1-flash`。本次修复不要求改走 CCS。旧会话仍持有启动时的预设版本和已记录提示词，应使用新会话验证。
+启用后在预设选择器选择 **Codex PTC**。DSH 升级后**不需要重新生成** `cordis.patch.yml`：bundle 启动或重载时，`compat.js` 会从当前运行时的官方 `ptc` 重新派生。
 
-这是一项配置与 Host 插件变更，不涉及 Web 资源构建。实际下拉框渲染未通过浏览器自动化验证；图标和中英文元数据已检查本地资源。
+本包通过公开 API `agentPresets.readDocument` / `agentPresets.register` 注册预设；`cordis.patch.yml` 只负责把 `prompt-compat` 宿主插件挂起来。修改人格请改 `persona/prefix.md`、`persona/suffix.md`，不要把官方插件列表再复制回来。修改源码后可通过 `plugin_manager set_bundle` 把 `@local/dsh-codex-preset` 先禁用再启用，以触发 Host 重载；该插件依赖 `js-yaml`，安装 bundle 时需要正常安装 npm 依赖。
 
-本包**创建**两个预设，不再依赖别的 bundle 先建行。因此调整任一人格都以本目录的 `cordis.patch.yml` 为准；修改后通过 `plugin_manager install_bundle` 重新安装该本地目录；若返回 restart-required，按返回提示重启。
+仅当未来 DSH 改动预设注册表公开接口本身（例如 `readDocument` / `register` 的签名或 `!!js` 方言）时，本包才需要适配；单纯重命名或增删官方依赖包已不会影响它。
 
 ### 2026-12-13：`@local/dsh-workbuddy-preset` 退役
 
